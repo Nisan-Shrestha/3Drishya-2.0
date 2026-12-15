@@ -1,0 +1,88 @@
+/* Edit mode: a toolbar across the top, the list of things on the left, properties on the right */
+#editor-root .panel { position: fixed; }
+body[data-mode="edit"] #walk-pad { display: none; }
+
+.ed-toolbar {
+    z-index: 70; /* its Export popover opens over the side panels */
+    top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 12px;
+    flex-wrap: wrap;
+}
+.ed-toolbar .back { color: var(--text); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.ed-title {
+    width: 190px; min-width: 80px;
+    font: 600 14px var(--font-body); color: var(--text);
+    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px;
+}
+.ed-title:hover, .ed-title:focus { border-color: var(--line-strong); outline: none; }
+.ed-group { display: flex; align-items: center; gap: 4px; padding-left: 10px; border-left: 1px solid var(--line); }
+.ed-group input[type="range"] { width: 90px; accent-color: var(--brass); }
+.ed-spacer { flex: 1; }
+.save-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#editor-root button.primary { background: var(--brass); border-color: var(--brass); color: var(--on-brass); }
+#editor-root button.primary:hover { background: var(--brass-strong); }
+#editor-root button.danger:hover { background: var(--brick); border-color: var(--brick); }
+.ed-export { position: relative; }
+.ed-popover {
+    position: absolute !important; top: 42px; right: 0; width: 300px;
+    display: flex; flex-direction: column; gap: 10px; padding: 14px;
+    background: rgba(24, 22, 20, 0.97);
+}
+.ed-popover p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+.ed-outliner, .ed-inspector {
+    top: 66px; bottom: 10px; width: 250px;
+    padding: 10px; overflow-y: auto; box-sizing: border-box;
+}
+.ed-outliner { left: 10px; }
+.ed-inspector { right: 10px; width: 290px; }
+#editor-root h3 {
+    margin: 16px 0 6px; font: 600 11px var(--font-body);
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+#editor-root h3:first-child { margin-top: 2px; }
+
+.ed-row {
+    display: flex; align-items: center; gap: 4px;
+    padding: 5px 8px; border-radius: 6px; cursor: pointer;
+}
+.ed-row:hover { background: rgba(255, 255, 255, 0.06); }
+.ed-row.selected { background: rgba(217, 173, 85, 0.2); }
+.ed-row.indent { margin-left: 16px; }
+.ed-row.dim .ed-row-label { opacity: 0.45; }
+.ed-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#editor-root .ed-icon { border: none; padding: 2px 6px; border-radius: 4px; color: var(--muted); }
+#editor-root .ed-icon:hover { color: var(--text); }
+.ed-empty, .ed-note { margin: 4px 8px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.ed-note { margin: 6px 0; }
+.ed-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+.ed-field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.ed-field > span { font-size: 12px; color: var(--muted); }
+.ed-triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#editor-root input[type="text"], #editor-root input[type="number"], #editor-root textarea, #editor-root select {
+    box-sizing: border-box; width: 100%; min-width: 0;
+    font: 13px var(--font-body); color: var(--text);
+    background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px;
+}
+#editor-root textarea { resize: vertical; line-height: 1.45; }
+#editor-root input:focus, #editor-root textarea:focus, #editor-root select:focus { border-color: var(--brass); outline: none; }
+#editor-root input[type="color"] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.ed-check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; font-size: 13px; line-height: 1.4; cursor: pointer; }
+.ed-check input { margin-top: 2px; accent-color: var(--brass); }
+
+.ed-hint {
+    bottom: 14px; left: 50%; transform: translateX(-50%);
+    padding: 7px 14px; max-width: calc(100vw - 600px); text-align: center; pointer-events: none;
+}
+
+/* Brush and lasso draw on a sheet over the view, below the panels */
+.brush-overlay { position: fixed; inset: 0; z-index: 40; touch-action: none; }
+
+/* Narrow screens: the panels become short strips so the view stays visible */
+@media (max-width: 900px) {
+    .ed-outliner, .ed-inspector { top: auto; bottom: 10px; height: 34vh; width: calc(50vw - 15px); }
+    .ed-hint { bottom: calc(34vh + 20px); max-width: calc(100vw - 32px); }
+    .save-state { display: none; }
+}

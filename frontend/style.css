@@ -289,22 +289,20 @@ h1, h2 {
 
 .scene-meta { color: var(--muted); font-size: 0.9rem; }
 
-/* "Open your own" and the dev-only "new scene" tiles */
+/* "Create an exhibition" and "Open a file" tiles */
 .scene-card-own {
     background: transparent;
     border-style: dashed;
     border-color: var(--line-strong);
 }
 
-.scene-card-own > a, .scene-card-own form {
+.scene-card-own > a {
     align-items: flex-start;
     justify-content: center;
     gap: 6px;
     min-height: 100%;
     padding: 28px 22px;
 }
-
-.scene-card-own form { display: flex; flex-direction: column; }
 
 .own-icon {
     display: grid;
@@ -326,16 +324,25 @@ h1, h2 {
     stroke-linejoin: round;
 }
 
-#sceneNameInput {
-    width: 100%;
-    margin: 8px 0;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
+/* "My exhibitions": a card with View / Delete under the link */
+#mine { padding-top: 0; }
+.scene-card:has(.scene-actions) { display: flex; flex-direction: column; }
+.scene-card:has(.scene-actions) > a { flex: 1; height: auto; }
+.scene-actions {
+    display: flex;
+    gap: 16px;
+    padding: 0 16px 14px;
+    font-size: 0.9rem;
 }
+.scene-actions button {
+    font: inherit;
+    color: var(--muted);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+}
+.scene-actions button:hover, .scene-actions button[data-armed="yes"] { color: var(--brick); }
 
 /* ---------- Project teaser ---------- */
 .project {

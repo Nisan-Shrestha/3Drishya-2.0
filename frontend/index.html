@@ -16,7 +16,8 @@
         <nav class="site-nav" aria-label="Main">
             <a href="#scenes">Scenes</a>
             <a href="about.html">Project</a>
-            <a class="nav-own" href="src/viewer.html">Open your own</a>
+            <a href="src/viewer.html">Open a file</a>
+            <a class="nav-own" href="src/viewer.html?mode=edit">Create an exhibition</a>
         </nav>
     </header>
 
@@ -40,7 +41,7 @@
                         <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" /></svg>
                     </a>
                 </div>
-                <p class="hero-own">Have your own capture? <a href="src/viewer.html">Open a .ksplat, .splat or .ply file</a>. It never leaves your device.</p>
+                <p class="hero-own">Have your own captures? <a href="src/viewer.html?mode=edit">Build an exhibition</a> with them, or <a href="src/viewer.html">open a splat or a .drishya file</a>. Nothing leaves your device.</p>
             </div>
             <a id="heroPreview" class="hero-preview" href="src/viewer.html?scene=Pimbahal%20Exhibition">
                 <img id="heroPreviewImg" src="data/splashImages/Pimbahal%20Exhibition.webp" alt="" width="960" height="456">
@@ -61,23 +62,33 @@
             <ul id="sceneGrid" class="scene-grid">
                 <!-- Scene cards are added before this one by index.js, from data/scenes/index.json -->
                 <li class="scene-card scene-card-own">
+                    <a href="src/viewer.html?mode=edit">
+                        <span class="own-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+                        </span>
+                        <span class="scene-name">Create an exhibition</span>
+                        <span class="scene-meta">Arrange your own splats and models, add text and a guided tour, then share it as one file.</span>
+                    </a>
+                </li>
+                <li class="scene-card scene-card-own">
                     <a href="src/viewer.html">
                         <span class="own-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
                         </span>
-                        <span class="scene-name">Open your own splat</span>
-                        <span class="scene-meta">.ksplat, .splat or .ply. Read on your device, never uploaded.</span>
+                        <span class="scene-name">Open a file</span>
+                        <span class="scene-meta">A .drishya exhibition someone sent you, or a .ksplat, .splat, .ply or .spz. Read on your device, never uploaded.</span>
                     </a>
                 </li>
-                <li id="newSceneCard" class="scene-card scene-card-own" hidden>
-                    <form id="newSceneForm">
-                        <span class="scene-name">New scene</span>
-                        <label class="scene-meta" for="sceneNameInput">Opens the editor. Local dev server only.</label>
-                        <input type="text" id="sceneNameInput" placeholder="Scene name" required>
-                        <button class="button button-secondary" type="submit">Create</button>
-                    </form>
-                </li>
             </ul>
+        </section>
+
+        <!-- Exhibitions made in this browser; filled in by index.js, hidden while there are none -->
+        <section id="mine" class="scenes" hidden>
+            <div class="section-head">
+                <h2>My exhibitions</h2>
+                <p>Saved in this browser only. Export one from the editor to keep a copy or to share it.</p>
+            </div>
+            <ul id="mineGrid" class="scene-grid"></ul>
         </section>
 
         <section class="project">
@@ -86,7 +97,7 @@
                 <p>
                     3Drishya began as our final-year engineering project at Pulchowk Campus (IOE, Tribhuvan University, 2024).
                     We photographed temples, courtyards and objects, reconstructed them with COLMAP and 3D&nbsp;Gaussian Splatting,
-                    and built this viewer and an editor for arranging them into virtual exhibitions.
+                    and built this viewer and an editor for arranging them into virtual exhibitions. The editor now runs in your browser, for your own captures too.
                 </p>
                 <a class="button button-primary" href="about.html">
                     How we built it
@@ -104,7 +115,7 @@
                 </div>
                 <div>
                     <dt>Built with</dt>
-                    <dd>COLMAP, 3D Gaussian Splatting, three.js, GaussianSplats3D</dd>
+                    <dd>COLMAP, 3D Gaussian Splatting, three.js, Spark</dd>
                 </div>
             </dl>
         </section>

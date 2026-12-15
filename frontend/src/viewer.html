@@ -5,19 +5,23 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 	<meta name="theme-color" content="#0e0d0c">
-	<title>3Drishya viewer</title>
+	<title>3Drishya</title>
 	<link rel="stylesheet" type="text/css" href="/src/viewerstyle.css">
-	<script type="module" src="viewer.js"></script>
+	<script type="module" src="app.js"></script>
 </head>
 
 <body>
+	<canvas id="viewer-canvas"></canvas>
+
 	<div id="viewer-control" class="panel">
-		<a href="../" class="back">← Scenes</a>
+		<a href="../" class="back">← Home</a>
 		<span id="scene-title"></span>
-		<button id="flipButton" hidden title="Turn the splat upside down">Flip</button>
+		<button id="editButton" hidden>Edit</button>
 		<button id="openAnotherButton" hidden>Open another file</button>
-		<button id="gotoEditorButton" hidden>Edit</button>
 	</div>
+
+	<div id="status" class="panel" hidden></div>
+
 	<details id="controls-help" class="panel" open>
 		<summary>Controls</summary>
 		<!-- Which list shows depends on the primary pointer (see viewerstyle.css) -->
@@ -37,6 +41,7 @@
 			<li><kbd>Arrows</kbd> walk (bottom right)</li>
 		</ul>
 	</details>
+
 	<!-- Walk pad for touch screens; drives the same walking code as WASD -->
 	<div id="walk-pad" aria-label="Walk">
 		<button data-key="KeyW" aria-label="Walk forward"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg></button>
@@ -44,26 +49,61 @@
 		<button data-key="KeyD" aria-label="Step right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
 		<button data-key="KeyS" aria-label="Walk back"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
 	</div>
-	<label id="open-splat" hidden>
-		Open your own splat (.ksplat, .splat, .ply)
-		<!-- No accept= filter: iOS greys out unknown extensions like .ksplat; the type is checked in JS -->
-		<input type="file" id="splatFileInput">
-		<small>Or drop the file anywhere on this page. It stays on your device; nothing is uploaded.</small>
-		<small id="open-splat-error" class="error" hidden></small>
-	</label>
-	<div id="object-info">
-		<div id="close-button"><img src="../images/editor/cancel.png" width="30px" height="30px"></div>
-		<!-- <div id="canvas-model"> -->
-			<canvas id="object-model"></canvas>
-			<!-- </div> -->
-		<div id="info-panel">
-			<div id="userDataTitle"></div>
-			<br/>
-			<div id="userDataContent"></div>
+
+	<!-- Shown when the page opens without an exhibition -->
+	<div id="open-card" class="card" hidden>
+		<h2>Open an exhibition or a splat</h2>
+		<p>Choose a <b>.drishya</b> exhibition, or a single splat file (.ksplat, .splat, .ply, .spz), or drop it anywhere on this page. It stays on your device; nothing is uploaded.</p>
+		<div class="card-actions">
+			<button id="openFileButton" class="primary">Choose a file</button>
+			<a class="button-like" href="viewer.html?mode=edit">Create a new exhibition</a>
+		</div>
+		<p id="open-error" class="error" hidden></p>
+	</div>
+
+	<!-- Welcome card of an exhibition -->
+	<div id="intro" class="card" hidden>
+		<h2 id="intro-title"></h2>
+		<p id="intro-description"></p>
+		<div class="card-actions">
+			<button id="startTourButton" class="primary">Start the tour</button>
+			<button id="exploreButton">Explore freely</button>
 		</div>
 	</div>
-	<canvas id="viewer-canvas"></canvas>
-    
+
+	<!-- Guided tour -->
+	<div id="tour-bar" class="panel" hidden>
+		<button id="tourPrevious" aria-label="Previous stop">←</button>
+		<span id="tour-label"></span>
+		<button id="tourNext" aria-label="Next stop">→</button>
+		<button id="tourPlay" title="Move on automatically">Auto</button>
+		<button id="tourExit">End tour</button>
+	</div>
+	<button id="tourStart" class="panel" hidden>Take the tour</button>
+
+	<!-- A stop's (or an object's) text -->
+	<aside id="stop-panel" class="panel" hidden>
+		<button id="stopClose" class="close" aria-label="Close">×</button>
+		<h2 id="stop-title"></h2>
+		<p id="stop-body"></p>
+		<button id="inspectButton" hidden>Inspect the object</button>
+	</aside>
+
+	<!-- Turn a model around on its own -->
+	<div id="inspect" hidden>
+		<canvas id="inspect-canvas"></canvas>
+		<p class="hint">Drag to turn it around, scroll to zoom.</p>
+		<button id="inspectClose" class="close" aria-label="Close">×</button>
+	</div>
+
+	<!-- Sliders for morphs the visitor controls; filled in by view/viewer.js -->
+	<div id="morph-bar" class="panel" hidden></div>
+
+	<div id="hover-label" hidden></div>
+	<div id="toast" class="panel" hidden></div>
+
+	<!-- The editor builds its panels in here when edit mode starts -->
+	<div id="editor-root"></div>
 </body>
 
 </html>

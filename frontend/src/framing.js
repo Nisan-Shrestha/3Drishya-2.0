@@ -14,29 +14,27 @@ export function applyCameraView(view, camera, controls, fitPortrait = false) {
     controls.update();
 }
 
-export function getCameraView(camera, controls) {
-    return { position: camera.position.toArray(), target: controls.target.toArray() };
-}
-
-// Default view when a scene has no saved camera (in practice: a visitor's own file, since every
-// listed scene saves one). Orbit the median splat center from just outside the bulk of the
-// splats, slightly above. Medians/percentiles keep stray floaters from dragging the view off.
-// Walk-through captures look best from inside; visitors can scroll or walk in from here.
-// ponytail: samples ~20k splats and assumes Y-up, a framing heuristic, not an exact bound
-export function frameSplats(dropInViewer, camera, controls) {
-    const mesh = dropInViewer.viewer.splatMesh;
-    const count = mesh.getSplatCount();
-    if (!count) return;
-
-    const step = Math.max(1, Math.floor(count / 20000));
+// Default view when an exhibition has no saved start (in practice: a file someone just opened).
+// Orbit the median splat center from just outside the bulk of the splats, slightly above.
+// Medians/percentiles keep stray floaters from dragging the view off.
+// ponytail: samples ~20k splats per mesh and assumes Y-up, a framing heuristic, not an exact bound
+export function frameSplats(meshes, camera, controls) {
     const axes = [[], [], []];
     const c = new Vector3();
-    for (let i = 0; i < count; i += step) {
-        mesh.getSplatCenter(i, c, true);
-        axes[0].push(c.x);
-        axes[1].push(c.y);
-        axes[2].push(c.z);
+    for (const mesh of meshes) {
+        const count = mesh.packedSplats?.numSplats ?? 0;
+        if (!count) continue;
+        const step = Math.max(1, Math.floor(count / 20000));
+        mesh.updateMatrixWorld();
+        mesh.packedSplats.forEachSplat((i, center) => {
+            if (i % step) return;
+            c.copy(center).applyMatrix4(mesh.matrixWorld);
+            axes[0].push(c.x);
+            axes[1].push(c.y);
+            axes[2].push(c.z);
+        });
     }
+    if (!axes[0].length) return false;
     const pick = (a, t) => a[Math.floor(t * (a.length - 1))];
     axes.forEach(a => a.sort((m, n) => m - n));
 
@@ -47,4 +45,5 @@ export function frameSplats(dropInViewer, camera, controls) {
     controls.target.set(...axes.map(a => pick(a, 0.5)));
     camera.position.copy(controls.target).add(new Vector3(0, size * HEIGHT, size * DISTANCE));
     controls.update();
+    return true;
 }

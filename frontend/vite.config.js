@@ -52,14 +52,32 @@ const saveScenes = {
     },
 };
 
+// Dev only: splats and models that aren't in public/data (they are gitignored) are fetched from
+// where the live site gets them, the kspalts-dump repo's GitHub Pages. A local copy wins.
+const HOSTED_ASSETS = 'https://nisan-shrestha.github.io/kspalts-dump';
+const hostedAssets = {
+    name: 'hosted-assets',
+    apply: 'serve',
+    configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+            const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+            if (!/^\/data\/(ksplats|objs)\//.test(pathname) || pathname.includes('..')) return next();
+            if (fs.existsSync(path.join('public', pathname))) return next();
+            res.statusCode = 302;
+            res.setHeader('Location', HOSTED_ASSETS + encodeURI(pathname));
+            res.end();
+        });
+    },
+};
+
 export default {
     // Set BASE_PATH only if the site is served from a subpath
     base: process.env.BASE_PATH || '/',
-    plugins: [saveScenes],
+    plugins: [saveScenes, hostedAssets],
     build: {
         rollupOptions: {
-            // The editor is local only (npm run dev); it never ships to the live site
-            input: ['index.html', 'about.html', 'src/viewer.html'],
+            // The editor is part of viewer.html, loaded as a separate chunk when edit mode starts
+            input: ['index.html', 'about.html', 'src/viewer.html', 'src/editor.html'],
         },
     },
 };

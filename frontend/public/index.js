@@ -49,16 +49,7 @@ function sceneCard(name, recommended) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Editing is local only: the "new scene" tile exists only on the dev server
-    if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-        const card = document.getElementById('newSceneCard');
-        card.hidden = false;
-        document.getElementById('newSceneForm').addEventListener('submit', event => {
-            event.preventDefault();
-            const name = document.getElementById('sceneNameInput').value.trim();
-            if (name) location.href = `src/editor.html?scene=${encodeURIComponent(name)}&newscene=true`;
-        });
-    }
+    showMyExhibitions();
 
     fetch('data/scenes/index.json')
         .then(response => {
@@ -82,3 +73,80 @@ document.addEventListener('DOMContentLoaded', () => {
         // The hero and "open your own" tile still work without the list
         .catch(error => console.error('Could not load the scene list:', error));
 });
+
+// Exhibitions the visitor made live in this browser's IndexedDB (see src/core/library.js, which
+// owns the database; the names here must match it).
+function showMyExhibitions() {
+    const open = indexedDB.open('3drishya', 1);
+    open.onupgradeneeded = () => {
+        open.result.createObjectStore('projects', { keyPath: 'id' });
+        open.result.createObjectStore('files');
+    };
+    open.onsuccess = () => {
+        const db = open.result;
+        const all = db.transaction('projects').objectStore('projects').getAll();
+        all.onsuccess = () => {
+            const projects = all.result.sort((a, b) => b.updated - a.updated);
+            if (!projects.length) return;
+            const grid = document.getElementById('mineGrid');
+            for (const project of projects) grid.appendChild(myCard(db, project));
+            document.getElementById('mine').hidden = false;
+        };
+    };
+}
+
+function myCard(db, project) {
+    const li = document.createElement('li');
+    li.className = 'scene-card';
+    const url = `src/viewer.html?project=${encodeURIComponent(project.id)}`;
+
+    const link = document.createElement('a');
+    link.href = `${url}&mode=edit`;
+    const thumb = document.createElement('span');
+    thumb.className = 'scene-thumb';
+    if (project.thumb) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = URL.createObjectURL(project.thumb);
+        thumb.appendChild(img);
+    }
+    const text = document.createElement('span');
+    text.className = 'scene-text';
+    const title = document.createElement('span');
+    title.className = 'scene-name';
+    title.textContent = project.title || 'Untitled exhibition';
+    const meta = document.createElement('span');
+    meta.className = 'scene-meta';
+    meta.textContent = `Edited ${new Date(project.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    text.append(title, meta);
+    link.append(thumb, text);
+
+    const actions = document.createElement('div');
+    actions.className = 'scene-actions';
+    const view = document.createElement('a');
+    view.href = url;
+    view.textContent = 'View';
+    // Deleting asks twice in place, rather than with a browser dialog
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => {
+        if (remove.dataset.armed !== 'yes') {
+            remove.dataset.armed = 'yes';
+            remove.textContent = 'Delete for good?';
+            setTimeout(() => { remove.dataset.armed = ''; remove.textContent = 'Delete'; }, 4000);
+            return;
+        }
+        const transaction = db.transaction(['projects', 'files'], 'readwrite');
+        transaction.objectStore('projects').delete(project.id);
+        transaction.objectStore('files').delete(IDBKeyRange.bound(`${project.id}|`, `${project.id}|\uffff`));
+        transaction.oncomplete = () => {
+            li.remove();
+            if (!document.getElementById('mineGrid').children.length) document.getElementById('mine').hidden = true;
+        };
+    });
+    actions.append(view, remove);
+
+    li.append(link, actions);
+    return li;
+}
