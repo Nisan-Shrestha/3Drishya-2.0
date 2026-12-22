@@ -5,7 +5,7 @@ import { fill, h } from '../dom.js';
 // The right-hand panel: the properties of whatever is selected, or of the exhibition itself.
 export function createInspector(editor, panel) {
     const { app, state, change } = editor;
-    const { ex, nav, stage } = app;
+    const { ex, nav } = app;
 
     const round = value => Math.round(value * 1000) / 1000;
     const field = (label, control) => h('label', { class: 'ed-field' }, h('span', {}, label), control);
@@ -32,7 +32,69 @@ export function createInspector(editor, panel) {
         triple('Rotation °', toDegrees(item.quaternion), d => change(() => { item.quaternion = fromDegrees(d); }), 5),
     ];
     const goTo = view => button('Go to this view', () => { nav.flyTo(view, 1); });
-    const useView = item => button('Use the current view', () => change(() => { item.view = nav.getView(); }), { title: 'Replace the saved view with where you are looking from now' });
+    const slider = (value, min, max, step, onchange, props = {}) => h('input', { type: 'range', min, max, step, value, onchange: event => onchange(Number(event.target.value)), ...props });
+
+    // What a tour view shares, stop or waypoint: where it is in the tour and how the camera gets there
+    function tourForm(id) {
+        const view = editor.tour.viewOf(id);
+        if (!view) return [];
+        const route = editor.tour.views().filter(v => !v.loose);
+        const index = route.findIndex(v => v.id === id);
+        return [
+            h('h3', {}, 'Camera'),
+            h('div', { class: 'ed-actions' },
+                button('Look through', () => editor.tour.lookThrough(id), { class: 'primary', title: 'Stand in this view and frame it by moving around (0)' }),
+                button('Use the current view', () => change(() => { Object.assign(view.view, nav.getView()); }).then(() => editor.tour.captured(id)), { title: 'Replace the saved view with where you are looking from now' }),
+                goTo(view.view)),
+            triple('Camera at', view.view.position, value => change(() => { view.view.position = value; })),
+            triple('Looks at', view.view.target, value => change(() => { view.view.target = value; })),
+            !view.loose && [
+                h('h3', {}, 'In the tour'),
+                check('Stop here, with a title and text', !!view.stop, on => editor.tour.setStop(id, on)),
+                index > 0 && field('Flight time to get here (seconds)', number(view.seconds || 3, value => change(() => { view.step.seconds = Math.min(60, Math.max(0.5, value)); }), 0.5)),
+                view.stop && field('Pause here on autoplay (seconds)', number(view.hold || 7, value => change(() => { view.step.hold = Math.min(120, Math.max(1, value)); }), 1)),
+                field('Path through this view', choice(view.smooth === false ? 'straight' : 'smooth', [['smooth', 'Curves through'], ['straight', 'Straight in and out']],
+                    value => change(() => { if (value === 'straight') view.step.smooth = false; else delete view.step.smooth; }))),
+                editor.tour.flagged.has(id) && h('p', { class: 'ed-note warn' }, 'The flight to this view may pass through part of the scan (drawn in red). Move a view, add a waypoint, or try a straight path.'),
+            ],
+        ];
+    }
+
+    // Brightness, warmth, stray specks, phone copy, lining up with another splat
+    let speckStrength = 0.3;
+    function splatTools(item) {
+        const color = item.color ?? {};
+        const setColor = key => value => change(() => {
+            item.color = { brightness: 1, warmth: 0, ...item.color, [key]: value };
+            if (item.color.brightness === 1 && item.color.warmth === 0) delete item.color;
+        });
+        const others = ex.doc.splats.filter(s => s !== item);
+        const preview = h('p', { class: 'ed-note' });
+        const count = () => { preview.textContent = `${editor.splats.findSpecks(item, speckStrength).length.toLocaleString()} splats would go.`; };
+        return [
+            h('h3', {}, 'Get it ready'),
+            h('div', { class: 'ed-actions' },
+                button('Crop box', () => editor.setTool('crop'), { title: 'Hide everything outside a box (C)' }),
+                button('Level the floor', () => editor.setTool('level'), { title: 'Click three points on the floor' }),
+                button('Measure', () => editor.setTool('measure'), { title: 'Measure a distance and set real scale (M)' })),
+            others.length > 0 && field('Line up with', choice('', [['', 'Choose a splat…'], ...others.map(s => [s.id, s.name])], to => to && editor.splats.startAlign(item.id, to))),
+            h('h3', {}, 'Colour'),
+            field('Brightness', slider(color.brightness ?? 1, 0.4, 1.8, 0.02, setColor('brightness'))),
+            field('Warmth', slider(color.warmth ?? 0, -1, 1, 0.02, setColor('warmth'))),
+            item.color && h('div', { class: 'ed-actions' }, button('Reset colour', () => change(() => { delete item.color; }))),
+            h('h3', {}, 'Stray specks'),
+            field('How much to remove', slider(speckStrength, 0, 1, 0.02, value => { speckStrength = value; count(); }, { oninput: event => { speckStrength = Number(event.target.value); } })),
+            preview,
+            h('div', { class: 'ed-actions' },
+                button('Count', count, { title: 'How many splats this setting would remove' }),
+                button('Remove them', () => editor.splats.removeSpecks(item, speckStrength), { title: 'Faint, oversized and isolated splats. One undo step.' })),
+            h('h3', {}, 'Phones'),
+            h('p', { class: 'ed-note' }, item.mobileAsset ? `Phones load a lighter copy: ${decodeURIComponent(item.mobileAsset.split('/').pop())}` : 'Phones load the full file. A lighter copy loads faster and runs smoother there.'),
+            h('div', { class: 'ed-actions' },
+                button(item.mobileAsset ? 'Make it again' : 'Make a lighter copy', () => editor.splats.makePhoneCopy(item)),
+                item.mobileAsset && button('Drop it', () => change(() => { delete item.mobileAsset; }))),
+        ];
+    }
     const footer = (id, canDuplicate = true) => h('div', { class: 'ed-actions' },
         canDuplicate && button('Duplicate', () => editor.duplicate(id)),
         button('Delete', () => editor.remove(id), { class: 'danger' }));
@@ -91,7 +153,10 @@ export function createInspector(editor, panel) {
                     doc.start && goTo(doc.start)),
                 h('p', { class: 'ed-note' }, doc.start ? 'The opening view is set.' : 'No opening view yet: visitors start with the whole scene in frame.'),
                 h('h3', {}, 'Getting around'),
-                h('p', { class: 'ed-note' }, 'Drag to look, scroll to move, WASD to walk. Click anything to select it; 1 / 2 / 3 switch between move, rotate and scale. Ctrl/Cmd+Z undoes.'),
+                h('p', { class: 'ed-note' }, 'Drag to look, scroll to move, WASD to walk. Click anything to select it, right-click a surface to add something there.'),
+                h('div', { class: 'ed-actions' },
+                    button('All shortcuts', () => editor.commands.openSheet(), { title: 'Every key and what it does (?)' }),
+                    button('Search commands', () => editor.commands.openPalette())),
             ];
         },
 
@@ -106,6 +171,7 @@ export function createInspector(editor, panel) {
                     button('Flip upside down', () => change(() => {
                         item.quaternion = new THREE.Quaternion().fromArray(item.quaternion).premultiply(new THREE.Quaternion(1, 0, 0, 0)).toArray();
                     }), { title: 'Turn it half a turn around X, for files exported the other way up' })),
+                splatTools(item),
                 h('h3', {}, 'Remove parts'),
                 h('div', { class: 'ed-actions' },
                     button('Erase box', () => editor.addEraser(item.id, 'box'), { title: 'A box that hides the splats inside it; move and size it freely' }),
@@ -158,6 +224,8 @@ export function createInspector(editor, panel) {
                 field('Color', h('input', { type: 'color', value: item.color || '#f1ebe1', onchange: event => set(item, 'color')(event.target.value) })),
                 check('Dark backing', item.background !== 'none', on => change(() => { item.background = on ? 'rgba(14,13,12,0.78)' : 'none'; })),
                 check('Always face the visitor', item.billboard, set(item, 'billboard')),
+                doc.splats.length > 1 && field('Show', choice(item.showWith ?? '', [['', 'Always'], ...doc.splats.map(s => [s.id, `Only with "${s.name}"`])],
+                    id => change(() => { if (id) item.showWith = id; else delete item.showWith; }))),
                 ...placement(item),
                 footer(item.id),
             ];
@@ -170,8 +238,8 @@ export function createInspector(editor, panel) {
                 h('h3', {}, `Stop ${ex.doc.stops.indexOf(item) + 1}`),
                 field('Title', text(item.title, set(item, 'title'))),
                 field('Text', area(item.body, set(item, 'body'), 7)),
-                h('h3', {}, 'Camera'),
-                h('div', { class: 'ed-actions' }, useView(item), goTo(item.view)),
+                tourForm(item.id),
+                h('h3', {}, 'Visitors'),
                 field('When here', choice(item.lock, [['orbit', 'Visitor can turn around the subject'], ['fixed', 'Visitor can only look around a little']], set(item, 'lock'))),
                 models.length > 0 && field('Object to inspect', choice(item.objectId ?? '', [['', 'None'], ...models.map(o => [o.id, o.name])],
                     value => change(() => { if (value) item.objectId = value; else delete item.objectId; }))),
@@ -187,7 +255,7 @@ export function createInspector(editor, panel) {
                     if (!Object.keys(item.morph).length) delete item.morph;
                 })))),
                 check('Part of the guided tour', inTour, on => change(doc => {
-                    if (on) doc.tour.push({ id: item.id + 't', stop: item.id });
+                    if (on) doc.tour.push({ id: item.id + 't', stop: item.id, seconds: 3 });
                     else doc.tour = doc.tour.filter(step => step.stop !== item.id);
                 })),
                 footer(item.id, false),
@@ -198,7 +266,7 @@ export function createInspector(editor, panel) {
             return [
                 h('h3', {}, 'Waypoint'),
                 h('p', { class: 'ed-note' }, 'The camera flies through this view on its way to the next stop, without pausing.'),
-                h('div', { class: 'ed-actions' }, useView(item), goTo(item.view)),
+                tourForm(item.id),
                 footer(item.id, false),
             ];
         },

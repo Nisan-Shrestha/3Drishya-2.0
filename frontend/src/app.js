@@ -1,4 +1,4 @@
-import { siteUrl } from './assets.js';
+import { publicAssetBase, siteUrl } from './assets.js';
 import { AssetStore, extension, SPLAT_EXTENSIONS } from './core/assetStore.js';
 import { BUNDLE_EXTENSION, readBundle } from './core/bundle.js';
 import { createExhibition } from './core/exhibition.js';
@@ -14,6 +14,8 @@ import { createViewerUI } from './view/viewer.js';
 // One page, two modes. View mode is what a visitor gets; edit mode is loaded on demand, so
 // visitors never download the editor.
 //   viewer.html?scene=<name>           a scene hosted with the site (public/data/scenes)
+//   viewer.html?src=<url>              an exhibition.json at any address (a folder URL works too);
+//                                      add &stop=3 to open at its third stop
 //   viewer.html?project=<id>           an exhibition saved in this browser
 //   viewer.html?mode=edit              a new, empty exhibition
 //   viewer.html                        asks for a .drishya or a splat file
@@ -28,6 +30,7 @@ const app = {
     mode: 'view',
     project: null, // { id } once the exhibition lives in this browser's library
     sceneName: null, // set when showing a scene hosted with the site
+    source: null, // address of the exhibition.json, when opened with ?src=
     editor: null,
     thumb: null,
 
@@ -94,12 +97,25 @@ const app = {
         const id = uid() + uid();
         app.project = { id };
         app.sceneName = null;
+        // The copy has no folder of its own: files beside the original are named by full address.
+        // (Brush masks are already in memory; the editor saves them into the library.)
+        const absolute = ref => ref && assets.isRelative(ref) ? assets.address(ref) : ref;
+        for (const splat of ex.doc.splats) {
+            splat.asset = absolute(splat.asset);
+            if (splat.mobileAsset) splat.mobileAsset = absolute(splat.mobileAsset);
+            if (splat.mask && assets.isRelative(splat.mask)) splat.mask = `bundle:${splat.mask.slice(2)}`;
+        }
+        for (const object of ex.doc.objects) {
+            object.asset = absolute(object.asset);
+            if (object.files) object.files = object.files.map(absolute);
+        }
         for (const [ref, blob] of assets.blobs) await library.putFile(id, ref, blob);
         await library.saveProject({ id, title: ex.doc.title, doc: ex.doc, thumb: app.thumb });
         library.persist();
         const url = new URL(location.href);
         url.search = `?project=${id}`;
         history.replaceState(null, '', url);
+        app.source = null;
     },
 };
 app.tour = createTour(app);
@@ -115,6 +131,40 @@ async function openScene(name) {
     const response = await fetch(siteUrl(`/data/scenes/${encodeURIComponent(name)}.conf`));
     if (!response.ok) throw new Error(`There is no scene called "${name}".`);
     await app.show(normalize(await response.json(), name));
+}
+
+// An exhibition folder anywhere on the web: exhibition.json names the splats, and paths
+// starting "./" are read from the same folder. The JSON is untrusted: it is only ever used as
+// data, and its text only ever shown as text.
+const trustedOrigins = new Set([location.origin, publicAssetBase && new URL(publicAssetBase).origin].filter(Boolean));
+async function openSource(src) {
+    const url = new URL(src, location.href);
+    if (!/^https?:$/.test(url.protocol)) throw new Error('That address can\'t be opened.');
+    if (url.pathname.endsWith('/')) url.pathname += 'exhibition.json';
+    if (!trustedOrigins.has(url.origin) && !await confirmSource(url.host)) return showOpenCard();
+    app.status('Opening…');
+    let raw;
+    try {
+        const response = await fetch(url, { credentials: 'omit' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        raw = await response.json();
+    } catch (error) {
+        throw new Error(`The exhibition at ${url.host} couldn't be read (${error.message}). Check the link, and that the host allows other sites to read it.`);
+    }
+    assets.base = new URL('.', url).href;
+    app.source = url.href;
+    const folder = decodeURIComponent(url.pathname.split('/').at(-2) ?? '') || 'Exhibition';
+    await app.show(normalize(raw, folder));
+}
+function confirmSource(host) {
+    app.status('');
+    $('source-host').textContent = host;
+    $('source-card').hidden = false;
+    return new Promise(resolve => {
+        const done = answer => { $('source-card').hidden = true; resolve(answer); };
+        $('sourceOpen').onclick = () => done(true);
+        $('sourceCancel').onclick = () => done(false);
+    });
 }
 
 async function openProject(id) {
@@ -184,11 +234,15 @@ addEventListener('drop', event => {
 async function main() {
     stage.start();
     try {
-        if (params.get('scene')) await openScene(params.get('scene'));
+        if (params.get('src')) await openSource(params.get('src'));
+        else if (params.get('scene')) await openScene(params.get('scene'));
         else if (params.get('project')) await openProject(params.get('project'));
         else if (params.get('mode') === 'edit') await app.show(newDoc());
         else return showOpenCard();
         if (params.get('mode') === 'edit') await app.setMode('edit');
+        // A link to one stop: go straight there
+        const stop = ex.doc?.stops[Number(params.get('stop')) - 1];
+        if (stop && app.mode === 'view') { app.ui.skipIntro(); app.tour.openStop(stop); }
     } catch (error) {
         console.error(error);
         showOpenCard(error.message || 'That couldn\'t be opened.');

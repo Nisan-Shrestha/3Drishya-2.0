@@ -222,5 +222,6 @@ export function createViewerUI(app) {
         refresh,
         // A new exhibition gets its welcome card again
         reset() { introSeen = false; shownObject = null; closeInspect(); },
+        skipIntro() { introSeen = true; refresh(); },
     };
 }

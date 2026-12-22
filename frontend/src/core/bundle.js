@@ -26,32 +26,52 @@ export async function writeBundle(doc, assets, thumb, onProgress) {
     }
     for (const object of doc.objects) object.asset = rename.get(object.asset) ?? object.asset;
 
+    const files = [['exhibition.json', async () => new TextEncoder().encode(JSON.stringify(doc))]];
+    if (thumb) files.push(['thumb.webp', async () => new Uint8Array(await thumb.arrayBuffer())]);
+    return zip([...files, ...entries], onProgress);
+}
+
+// A zip of [path, () => Promise<Uint8Array>] entries, stored without compression
+function zip(entries, onProgress) {
     const chunks = [];
-    const done = new Promise((resolve, reject) => {
-        const zip = new Zip((error, chunk, final) => {
+    return new Promise((resolve, reject) => {
+        const archive = new Zip((error, chunk, final) => {
             if (error) return reject(error);
             chunks.push(chunk);
-            if (final) resolve();
+            if (final) resolve(new Blob(chunks, { type: 'application/zip' }));
         });
         (async () => {
-            const add = (path, bytes) => {
-                const entry = new ZipPassThrough(path);
-                zip.add(entry);
-                entry.push(bytes, true);
-            };
-            add('exhibition.json', new TextEncoder().encode(JSON.stringify(doc)));
-            if (thumb) add('thumb.webp', new Uint8Array(await thumb.arrayBuffer()));
             // One at a time, so only one file is in flight on top of what is already packed
             for (const [i, [path, read]] of entries.entries()) {
-                onProgress?.(`Packing ${i + 1} of ${entries.length}…`);
-                add(path, await read());
+                if (entries.length > 3) onProgress?.(`Packing ${i + 1} of ${entries.length}…`);
+                const entry = new ZipPassThrough(path);
+                archive.add(entry);
+                entry.push(await read(), true);
             }
-            zip.end();
+            archive.end();
         })().catch(reject);
     });
-    await done;
-    return new Blob(chunks, { type: 'application/zip' });
 }
+
+// The shareable form of an exhibition: a small folder that names its splats and models by
+// address and holds none of them. Returns the files of that folder as [path, bytes] pairs:
+// exhibition.json, thumb.webp, and the brush masks. Every splat and model must be hosted.
+export async function configFiles(doc, assets, thumb) {
+    doc = structuredClone(doc);
+    const files = [];
+    for (const splat of doc.splats) {
+        if (!splat.mask) continue;
+        const path = `masks/${splat.id}.bin`;
+        files.push([path, new Uint8Array(await assets.bytes(splat.mask))]);
+        splat.mask = `./${path}`;
+    }
+    const local = [...assetRefs(doc)].filter(ref => assets.isLocal(ref));
+    if (local.length) throw new Error(`${local.length} file${local.length > 1 ? 's are' : ' is'} only on this computer.`);
+    files.unshift(['exhibition.json', new TextEncoder().encode(JSON.stringify(doc, null, 1))]);
+    if (thumb) files.push(['thumb.webp', new Uint8Array(await thumb.arrayBuffer())]);
+    return files;
+}
+export const zipFiles = files => zip(files.map(([path, bytes]) => [path, async () => bytes]));
 
 // Reads a .drishya into the asset store and returns the raw document and thumbnail
 export async function readBundle(file, assets) {
