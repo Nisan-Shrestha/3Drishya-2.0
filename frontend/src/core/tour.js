@@ -1,6 +1,18 @@
 // The guided tour and the stops along it. A tour is an ordered list of steps: waypoints the
 // camera flies through, and stops where it halts, locks, and shows the stop's text. A stop can
 // also be opened on its own by clicking its marker (a hotspot).
+// The tour as a flat list of views, in order: each has the saved view, the stop it belongs to
+// (if it is one), the seconds of the flight that reaches it, and whether the path curves there.
+export function tourViews(doc) {
+    const list = [];
+    for (const step of doc?.tour ?? []) {
+        const stop = step.stop ? doc.stops.find(s => s.id === step.stop) : null;
+        const view = stop ? stop.view : step.view;
+        if (view) list.push({ id: stop ? stop.id : step.id, step, stop, view, seconds: step.seconds, smooth: step.smooth, hold: step.hold });
+    }
+    return list;
+}
+
 export function createTour(app) {
     const { nav } = app;
     let timer = null;
@@ -9,15 +21,22 @@ export function createTour(app) {
     // Waypoints after the last stop make a final halt with no stop.
     function halts() {
         const doc = app.ex.doc, result = [];
-        let views = [];
-        for (const step of doc?.tour ?? []) {
-            if (step.view) { views.push(step.view); continue; }
-            const stop = doc.stops.find(s => s.id === step.stop);
-            if (!stop) continue;
-            result.push({ views: [...views, stop.view], stop });
-            views = [];
+        let steps = [];
+        const halt = (stop, hold) => {
+            // Flights keep their old pacing unless a step of this halt names a time
+            const timed = steps.some(s => s.seconds);
+            result.push({
+                views: steps.map(s => s.view), stop, hold,
+                seconds: timed ? steps.map(s => s.seconds || 2) : undefined,
+                smooth: steps.map(s => s.smooth !== false),
+            });
+            steps = [];
+        };
+        for (const step of tourViews(doc)) {
+            steps.push(step);
+            if (step.stop) halt(step.stop, step.hold);
         }
-        if (views.length) result.push({ views, stop: null });
+        if (steps.length) halt(null);
         return result;
     }
 
@@ -57,12 +76,12 @@ export function createTour(app) {
             changed();
             const halt = list[index];
             // Moving on to the next halt follows the path; any other jump goes straight there
-            const arrived = await (forward ? nav.flyThrough(halt.views) : nav.flyTo(halt.views.at(-1)));
+            const arrived = await (forward ? nav.flyThrough(halt.views, halt.seconds, halt.smooth) : nav.flyTo(halt.views.at(-1)));
             if (!arrived || tour.index !== index || !tour.active) return;
             await arrive(halt.stop);
             if (tour.playing) {
                 if (index === list.length - 1) { tour.playing = false; changed(); }
-                else timer = setTimeout(() => tour.go(index + 1), halt.stop ? 7000 : 400);
+                else timer = setTimeout(() => tour.go(index + 1), halt.stop ? (halt.hold || 7) * 1000 : 400);
             }
         },
         start() { tour.index = -1; return tour.go(0); },

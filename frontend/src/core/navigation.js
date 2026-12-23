@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPath } from './path.js';
 
 // Moving around: drag orbits a focus point, double-click a surface to focus on it, scroll moves
 // toward the cursor, WASD/arrows walk, Q/E go down/up, Shift moves faster. Also the camera
@@ -114,30 +115,28 @@ export function createNavigation(stage, { splatMeshes }) {
     // flyThrough takes several views and passes smoothly through all but the last, where it stops
     let fly = null;
     const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    const curve = points => {
-        const c = new THREE.CatmullRomCurve3(points);
-        c.curveType = 'centripetal'; // no overshoot between unevenly spaced points
-        return c;
-    };
-    function flyThrough(views, seconds = 1.2 + 0.9 * views.length) {
+    // `seconds` is the whole flight, or a list with the time of each leg. `smooth` says, per
+    // view, whether the path curves through it (the default) or runs straight in and out.
+    function flyThrough(views, seconds = 1.2 + 0.9 * views.length, smooth) {
         if (fly) fly.resolve(false);
         focusTo = null;
-        const v = array => new THREE.Vector3().fromArray(array);
+        const legs = Array.isArray(seconds) ? seconds.map(s => Math.max(0.01, s)) : views.map(() => Math.max(0.01, seconds) / views.length);
+        const here = { position: camera.position.toArray(), target: controls.target.toArray() };
         return new Promise(resolve => {
             fly = {
-                position: curve([camera.position.clone(), ...views.map(view => v(view.position))]),
-                target: curve([controls.target.clone(), ...views.map(view => v(view.target))]),
-                t: 0, seconds: Math.max(0.01, seconds), resolve,
+                path: createPath([here, ...views], smooth ? [true, ...smooth] : []),
+                legs, total: legs.reduce((sum, s) => sum + s, 0), t: 0, resolve,
             };
         });
     }
     const flyTo = (view, seconds) => flyThrough([view], seconds);
     function advanceFly(dt) {
         if (!fly) return;
-        fly.t = Math.min(1, fly.t + dt / fly.seconds);
-        const k = ease(fly.t);
-        fly.position.getPoint(k, camera.position);
-        fly.target.getPoint(k, controls.target);
+        fly.t = Math.min(1, fly.t + dt / fly.total);
+        // Ease over the whole flight, then find the leg that moment falls in
+        let time = ease(fly.t) * fly.total, leg = 0;
+        while (leg < fly.legs.length - 1 && time > fly.legs[leg]) time -= fly.legs[leg++];
+        fly.path.at(leg, Math.min(1, time / fly.legs[leg]), camera.position, controls.target);
         if (fly.t === 1) { const done = fly; fly = null; done.resolve(true); }
     }
 

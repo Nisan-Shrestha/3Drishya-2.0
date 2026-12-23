@@ -6,6 +6,10 @@ export const siteUrl = path => import.meta.env.BASE_URL + path.replace(/^\//, ''
 // Scene files keep the plain "/data/..." paths, so they work either way.
 const assetBase = import.meta.env.VITE_ASSET_BASE?.replace(/\/$/, '');
 
+// The public address of that host, known in development too (where assetBase is unset and
+// files come from public/data): shared links and the hosted library are built from it.
+export const publicAssetBase = (assetBase ?? import.meta.env.VITE_PUBLIC_ASSET_BASE ?? '').replace(/\/$/, '');
+
 export const assetUrl = path => {
     if (!path.startsWith('/data/')) return path;
     return assetBase ? assetBase + path : siteUrl(path);

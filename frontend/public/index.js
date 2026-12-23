@@ -48,8 +48,34 @@ function sceneCard(name, recommended) {
     return li;
 }
 
+// Exhibitions shared from the editor live on the asset host, one folder each, listed in
+// exhibitions/index.json there. They open by address, so adding one needs no change to this site.
+function showSharedExhibitions() {
+    // Vite fills the tag in; a variable that isn't set is left as the literal %NAME%
+    const base = (document.querySelector('meta[name="asset-base"]')?.content ?? '').replace(/%[A-Z_]+%/g, '').replace(/\/$/, '');
+    const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const root = local || !base ? '' : base; // the dev server serves /exhibitions/ itself
+    fetch(`${root}/exhibitions/index.json`)
+        .then(response => response.ok ? response.json() : { exhibitions: [] })
+        .then(({ exhibitions }) => {
+            const grid = document.getElementById('sceneGrid');
+            const ownCard = grid.querySelector('.scene-card-own');
+            for (const { slug, title } of exhibitions ?? []) {
+                const folder = `${root}/exhibitions/${encodeURIComponent(slug)}/`;
+                const card = sceneCard(title || slug, false);
+                card.querySelector('a').href = `src/viewer.html?src=${encodeURIComponent(folder)}`;
+                const img = card.querySelector('img');
+                img.onerror = () => { img.onerror = null; img.src = 'images/editor/defaultImage.png'; };
+                img.src = `${folder}thumb.webp`;
+                grid.insertBefore(card, ownCard);
+            }
+        })
+        .catch(() => { /* no shared exhibitions yet */ });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     showMyExhibitions();
+    showSharedExhibitions();
 
     fetch('data/scenes/index.json')
         .then(response => {

@@ -1,29 +1,34 @@
-// The exhibition document (version 2). It is plain JSON and the single source of truth: the
+// The exhibition document (version 3). It is plain JSON and the single source of truth: the
 // three.js scene is built from it, the editor changes it, and a .drishya file stores it.
 //
 // {
-//   version: 2, title, description,
+//   version: 3, title, description,
 //   start:   { position: [x,y,z], target: [x,y,z] } | null,
 //   splats:  [{ id, name, asset, mobileAsset?, position, quaternion, scale (one number),
-//               hidden?, mask?,
+//               hidden?, mask?, crop?: { position, quaternion, size (half sizes) }, color?: { brightness, warmth },
 //               morph?: { to: splatId, style: 'flow'|'scatter', swirl, seconds, play: 'loop'|'manual'|'stops' },
 //               erasers: [{ id, shape: 'box'|'sphere', position, quaternion,
 //               size: [x,y,z], keepInside }] }],
 //   objects: [{ id, kind: 'model'|'image', name, asset, position, quaternion, scale: [x,y,z],
 //               title, content, hidden? }],
-//   texts:   [{ id, text, position, quaternion, scale, billboard, color, background, hidden? }],
+//   texts:   [{ id, text, position, quaternion, scale, billboard, color, background, hidden?,
+//               showWith?: splatId (shown only while that splat is; in a morph, while it is the shape on screen) }],
 //   stops:   [{ id, title, body, marker: [x,y,z], showMarker, view: { position, target },
 //               lock: 'fixed'|'orbit', objectId?, morph?: { [splatId]: 0|1 } }],
-//   tour:    [{ id, stop: stopId } | { id, view: { position, target } }]
+//   tour:    [{ id, stop: stopId } | { id, view: { position, target } }], each with optional
+//            seconds (flight time to reach it), smooth (false: straight legs), hold (autoplay
+//            pause at a stop)
 // }
 //
 // An asset is a string: "bundle:assets/<file>" (a file the visitor added, kept in memory and
-// in the exported .drishya), "/data/..." (hosted with the site) or a full URL.
+// in the exported .drishya), "./<path>" (a file beside the exhibition.json it was loaded from),
+// "/data/..." (hosted with the site) or a full URL.
+// Version 2 differs only in lacking the optional fields above, so it opens as it is.
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 export function newDoc(title = 'Untitled exhibition') {
-    return { version: 2, title, description: '', start: null, splats: [], objects: [], texts: [], stops: [], tour: [] };
+    return { version: 3, title, description: '', start: null, splats: [], objects: [], texts: [], stops: [], tour: [] };
 }
 
 const vec = (v, fallback) => Array.isArray(v) ? v.slice(0, fallback.length)
@@ -72,8 +77,8 @@ export function migrateV1(conf, title) {
 export function normalize(raw, title) {
     if (!raw || typeof raw !== 'object') throw new Error('Not an exhibition file');
     if (raw.version === undefined && raw.ksplats) return migrateV1(raw, title);
-    if (raw.version !== 2) throw new Error(`This exhibition was made with a newer version (${raw.version})`);
-    const doc = { ...newDoc(title), ...raw };
+    if (raw.version !== 2 && raw.version !== 3) throw new Error(`This exhibition was made with a newer version (${raw.version})`);
+    const doc = { ...newDoc(title), ...raw, version: 3 };
     for (const key of ['splats', 'objects', 'texts', 'stops', 'tour']) if (!Array.isArray(doc[key])) doc[key] = [];
     for (const s of doc.splats) {
         s.id ??= uid();
@@ -81,6 +86,8 @@ export function normalize(raw, title) {
         s.quaternion ??= [0, 0, 0, 1];
         s.scale = Number(s.scale) || 1;
         s.erasers ??= [];
+        if (s.crop && !(Array.isArray(s.crop.position) && Array.isArray(s.crop.size))) delete s.crop;
+        if (s.crop) s.crop.quaternion ??= [0, 0, 0, 1];
         // A morph needs its other splat
         if (s.morph && !doc.splats.some(other => other.id === s.morph.to && other !== s)) delete s.morph;
     }
@@ -98,6 +105,7 @@ export function normalize(raw, title) {
         t.position = vec(t.position, [0, 0, 0]);
         t.quaternion ??= [0, 0, 0, 1];
         t.scale = Number(t.scale) || 1;
+        if (t.showWith && !doc.splats.some(s => s.id === t.showWith)) delete t.showWith;
     }
     for (const s of doc.stops) {
         s.id ??= uid();
@@ -105,7 +113,10 @@ export function normalize(raw, title) {
         s.showMarker ??= true;
     }
     doc.tour = doc.tour.filter(step => step.view || doc.stops.some(s => s.id === step.stop));
-    for (const step of doc.tour) step.id ??= uid();
+    for (const step of doc.tour) {
+        step.id ??= uid();
+        for (const key of ['seconds', 'hold']) if (!(Number(step[key]) > 0)) delete step[key];
+    }
     return doc;
 }
 

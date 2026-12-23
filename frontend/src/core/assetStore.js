@@ -8,9 +8,17 @@ export class AssetStore {
     constructor() {
         this.blobs = new Map(); // "bundle:assets/x.ksplat" -> Blob
         this.urls = new Map(); // same key -> object URL, made on demand
+        this.base = null; // folder URL that "./" paths are read from (an exhibition opened by address)
     }
 
     isLocal(ref) { return ref.startsWith('bundle:'); }
+    isRelative(ref) { return ref.startsWith('./'); }
+    // The address a hosted file is fetched from
+    address(ref) {
+        if (!this.isRelative(ref)) return assetUrl(ref);
+        if (!this.base) throw new Error(`Missing file: ${ref}`);
+        return new URL(ref, this.base).href;
+    }
 
     // Keep a file and return the asset string that names it
     add(file, folder = 'assets') {
@@ -30,7 +38,7 @@ export class AssetStore {
 
     // A URL three.js loaders can read
     url(ref) {
-        if (!this.isLocal(ref)) return assetUrl(ref);
+        if (!this.isLocal(ref)) return this.address(ref);
         if (!this.urls.has(ref)) {
             const blob = this.blobs.get(ref);
             if (!blob) throw new Error(`Missing file: ${ref}`);
@@ -45,7 +53,7 @@ export class AssetStore {
             if (!blob) throw new Error(`Missing file: ${ref}`);
             return blob.arrayBuffer();
         }
-        const response = await fetch(assetUrl(ref));
+        const response = await fetch(this.address(ref));
         if (!response.ok) throw new Error(`HTTP ${response.status} for ${ref}`);
         return response.arrayBuffer();
     }
@@ -57,6 +65,7 @@ export class AssetStore {
         for (const url of this.urls.values()) URL.revokeObjectURL(url);
         this.urls.clear();
         this.blobs.clear();
+        this.base = null;
     }
 }
 

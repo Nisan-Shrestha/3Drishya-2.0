@@ -18,6 +18,8 @@ export function createExhibition(stage, assets) {
     const ex = {
         doc: null, nodes, masks, morphs, assets,
         editMode: false,
+        showCrop: null, // id of the splat whose crop box is being edited (its outline shows)
+        cropId: id => `${id}:crop`,
         onProgress: null, // (text) => void, while files load
 
         splatMeshes: () => ex.doc ? ex.doc.splats.map(s => nodes.get(s.id)).filter(Boolean) : [],
@@ -58,6 +60,7 @@ export function createExhibition(stage, assets) {
             for (const item of doc.splats) {
                 wanted.add(item.id);
                 for (const eraser of item.erasers) wanted.add(eraser.id);
+                if (item.crop) wanted.add(cropId(item.id));
                 if (nodes.has(item.id)) applySplat(item);
                 else loading.push(addSplat(item));
             }
@@ -136,10 +139,27 @@ export function createExhibition(stage, assets) {
 
         // Text panels that always face the visitor
         faceCamera(camera) {
-            for (const item of ex.doc?.texts ?? []) if (item.billboard) nodes.get(item.id)?.quaternion.copy(camera.quaternion);
+            for (const item of ex.doc?.texts ?? []) {
+                const node = nodes.get(item.id);
+                if (!node) continue;
+                if (item.billboard) node.quaternion.copy(camera.quaternion);
+                // A text tied to a splat shows only while that splat does. In a morph that means
+                // while its shape is the one on screen, fading as the splats leave or arrive.
+                let share = 1;
+                const splat = item.showWith && ex.doc.splats.find(s => s.id === item.showWith);
+                if (splat) {
+                    const source = splat.morph && morphs.has(splat.id) ? splat : ex.doc.splats.find(s => s.morph?.to === splat.id && morphs.has(s.id));
+                    if (source) share = source === splat ? 1 - morphs.get(source.id).progress : morphs.get(source.id).progress;
+                    share = splat.hidden || source?.hidden ? 0 : Math.min(1, Math.max(0, (share - 0.7) / 0.25));
+                    if (ex.editMode) share = Math.max(share, 0.3); // still there to click on
+                }
+                node.material.opacity = share;
+                node.visible = !item.hidden && share > 0.01;
+            }
         },
     };
 
+    const cropId = id => `${id}:crop`;
     function find(id) {
         const doc = ex.doc;
         for (const [kind, list] of [['splat', doc.splats], ['object', doc.objects], ['text', doc.texts], ['stop', doc.stops]]) {
@@ -247,6 +267,18 @@ export function createExhibition(stage, assets) {
             }
             applyEraser(sdf, eraser, ex.editMode);
         }
+        // The crop box: the same mechanism as an erase volume, keeping what is inside
+        if (item.crop) {
+            let sdf = nodes.get(cropId(item.id));
+            if (!sdf) {
+                sdf = register(cropId(item.id), 'eraser', createEraser(mesh), null);
+                sdf.userData.splatId = item.id;
+            }
+            applyEraser(sdf, { shape: 'box', ...item.crop, keepInside: true, hidden: item.crop.off }, ex.editMode && ex.showCrop === item.id);
+        }
+        // Brightness and warmth: a tint multiplied into every splat's color
+        const { brightness = 1, warmth = 0 } = item.color ?? {};
+        mesh.recolor.setRGB(brightness * (1 + 0.18 * warmth), brightness, brightness * (1 - 0.18 * warmth));
     }
 
     // ---- Models and images ----
